@@ -4,6 +4,9 @@ const test = require('node:test');
 const assert = require('node:assert');
 const { compose } = require('./ws_composer');
 const { publish } = require('./ws_publish');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
 
 const SLOT = { schedule: true, dateStr: '10/20/2026', timeStr: '9:00 AM', monthLabel: 'October' };
 
@@ -96,6 +99,32 @@ test('preview waits for the composer to finish loading after Confirm', async () 
   const result = await publish(s);
   assert.deepStrictEqual([result.ok, result.stage], [true, 'preview']);
   assert.deepStrictEqual(s.clicked, ['Confirm']);
+});
+
+test('a date field the checked click refuses stops the run at schedule-inputs and types nothing', async () => {
+  const s = stubSession({ ...SLOT, confirm: false });
+  const typed = [];
+  s.page.keyboard.type = async (value) => { typed.push(value); };
+  const clickDeep = s.clickDeep;
+  s.clickDeep = async (spec) => (spec.phRe ? false : clickDeep(spec));
+  const result = await publish(s);
+  assert.deepStrictEqual([result.ok, result.stage, typed], [false, 'schedule-inputs', []]);
+});
+
+test('a document title box the checked click refuses stops the run and types no title', async (t) => {
+  const pdf = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ws-flow-')), 'deck.pdf');
+  fs.writeFileSync(pdf, '%PDF-1.4');
+  t.after(() => fs.rmSync(path.dirname(pdf), { recursive: true }));
+  const s = stubSession({ text: 'hello', documentPath: pdf });
+  const typed = [];
+  s.page.keyboard.type = async (value) => { typed.push(value); };
+  s.page.$ = async () => ({ click: async () => {} });
+  s.page.evaluate = async () => 'injected';
+  const clickDeep = s.clickDeep;
+  s.clickDeep = async (spec) => (spec.phRe ? false : clickDeep(spec));
+  const result = await compose(s);
+  assert.deepStrictEqual([result?.ok, result?.stage], [false, 'document-title']);
+  assert.ok(!typed.includes('deck'));
 });
 
 test('a feed without "Start a post" stops the run at open-composer', async () => {

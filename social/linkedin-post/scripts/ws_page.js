@@ -44,51 +44,27 @@ function pageTools(page, outdir, say) {
       fs.writeFileSync(path.join(outdir, `${name}.controls.json`), JSON.stringify(controls, null, 1));
     } catch (e) { say(`controls ${name} failed: ${e.message}`); }
   };
-  const deepCenter = (spec) => page.evaluate((s) => {
-    const ariaRe = s.ariaRe ? new RegExp(s.ariaRe, 'i') : null;
-    const textRe = s.textRe ? new RegExp(s.textRe, 'i') : null;
-    const match = (el) => {
-      if (s.tag && el.tagName !== s.tag) return false;
-      if (s.role && (el.getAttribute && el.getAttribute('role')) !== s.role) return false;
-      if (s.notDisabled && el.disabled) return false;
-      const aria = (el.getAttribute && el.getAttribute('aria-label')) || '';
-      const txt = (el.innerText || '').trim();
-      if (ariaRe && !ariaRe.test(aria)) return false;
-      if (textRe && !textRe.test(el.innerText || '')) return false;
-      if (s.textExact != null && txt !== s.textExact) return false;
-      if (s.valRe && !new RegExp(s.valRe, 'i').test(el.value || '')) return false;
-      if (s.phRe && !new RegExp(s.phRe, 'i').test(el.placeholder || '')) return false;
-      return true;
-    };
-    const walk = (root, test = match) => {
-      for (const el of (root.querySelectorAll ? root.querySelectorAll('*') : [])) {
-        if (test(el)) return el;
-        if (el.shadowRoot) { const hit = walk(el.shadowRoot, test); if (hit) return hit; }
-      }
-      return null;
-    };
-    // inComposer: search only the post composer, never the page behind it. The Oct 2026
-    // composer is not a role="dialog" element (an empty 46px role="dialog" bar was the only
-    // visible one), so the composer is found as the smallest ancestor of the post editor
-    // that also holds the "Post" button. Climbing crosses shadow roots through their host.
-    const composer = () => {
-      const editor = walk(document, (el) => el.getAttribute && el.getAttribute('contenteditable') === 'true');
-      for (let node = editor; node; node = node.parentElement || (node.getRootNode && node.getRootNode().host)) {
-        if (walk(node, (el) => el.tagName === 'BUTTON' && (el.innerText || '').trim() === 'Post')) return node;
-      }
-      return null;
-    };
-    const scope = s.inComposer ? composer() : document;
-    const el = scope ? walk(scope) : null;
+  const findHandle = async (spec) => {
+    const handle = await page.evaluateHandle(findDeep, spec);
+    const el = handle.asElement();
+    if (!el) await handle.dispose();
+    return el;
+  };
+  const withElement = async (spec, use) => {
+    const el = await findHandle(spec);
     if (!el) return null;
-    const r = el.getBoundingClientRect();
-    if (r.width === 0 && r.height === 0) return null;
-    return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) };
-  }, spec);
+    try { return await use(el); } finally { await el.dispose(); }
+  };
+  const deepCenter = (spec) => withElement(spec, (el) => el.evaluate(centerOf));
+  // A centre read from the bounding rect can sit over another control: a target scrolled out
+  // of view inside the composer once had its centre on "Post", and the click published the
+  // post. Scroll the target into view, then click only when the target is the element there.
   const clickDeep = async (spec) => {
-    const c = await deepCenter(spec);
-    if (c) { await page.mouse.click(c.x, c.y); return true; }
-    return false;
+    const aim = await withElement(spec, (el) => el.evaluate(aimAt));
+    if (!aim) return false;
+    if (aim.refused) { say(`refused click on ${JSON.stringify(spec)}: ${aim.refused}`); return false; }
+    await page.mouse.click(aim.x, aim.y);
+    return true;
   };
   const clickFirst = async (specs) => {
     for (const spec of specs) { if (await clickDeep(spec)) return true; }
@@ -103,6 +79,73 @@ function pageTools(page, outdir, say) {
     }
   };
   return { snap, saveControls, deepCenter, clickDeep, clickFirst, gotoRetry };
+}
+
+// The functions below run inside the page: Puppeteer serializes each one on its own, so
+// none of them may use a name from this module.
+
+function findDeep(s) {
+  const ariaRe = s.ariaRe ? new RegExp(s.ariaRe, 'i') : null;
+  const textRe = s.textRe ? new RegExp(s.textRe, 'i') : null;
+  const match = (el) => {
+    if (s.tag && el.tagName !== s.tag) return false;
+    if (s.role && (el.getAttribute && el.getAttribute('role')) !== s.role) return false;
+    if (s.notDisabled && el.disabled) return false;
+    const aria = (el.getAttribute && el.getAttribute('aria-label')) || '';
+    const txt = (el.innerText || '').trim();
+    if (ariaRe && !ariaRe.test(aria)) return false;
+    if (textRe && !textRe.test(el.innerText || '')) return false;
+    if (s.textExact != null && txt !== s.textExact) return false;
+    if (s.valRe && !new RegExp(s.valRe, 'i').test(el.value || '')) return false;
+    if (s.phRe && !new RegExp(s.phRe, 'i').test(el.placeholder || '')) return false;
+    return true;
+  };
+  const walk = (root, test = match) => {
+    for (const el of (root.querySelectorAll ? root.querySelectorAll('*') : [])) {
+      if (test(el)) return el;
+      if (el.shadowRoot) { const hit = walk(el.shadowRoot, test); if (hit) return hit; }
+    }
+    return null;
+  };
+  // inComposer: search only the post composer, never the page behind it. The Oct 2026
+  // composer is not a role="dialog" element (an empty 46px role="dialog" bar was the only
+  // visible one), so the composer is found as the smallest ancestor of the post editor
+  // that also holds the "Post" button. Climbing crosses shadow roots through their host.
+  const composer = () => {
+    const editor = walk(document, (el) => el.getAttribute && el.getAttribute('contenteditable') === 'true');
+    for (let node = editor; node; node = node.parentElement || (node.getRootNode && node.getRootNode().host)) {
+      if (walk(node, (el) => el.tagName === 'BUTTON' && (el.innerText || '').trim() === 'Post')) return node;
+    }
+    return null;
+  };
+  const scope = s.inComposer ? composer() : document;
+  return scope ? walk(scope) : null;
+}
+
+function centerOf(el) {
+  const r = el.getBoundingClientRect();
+  if (r.width === 0 && r.height === 0) return null;
+  return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) };
+}
+
+function aimAt(el) {
+  el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+  const r = el.getBoundingClientRect();
+  if (r.width === 0 && r.height === 0) return { refused: 'not rendered' };
+  const x = Math.round(r.x + r.width / 2);
+  const y = Math.round(r.y + r.height / 2);
+  // document.elementFromPoint stops at a shadow host; descend into each open shadow root.
+  let hit = document.elementFromPoint(x, y);
+  while (hit && hit.shadowRoot) {
+    const inner = hit.shadowRoot.elementFromPoint(x, y);
+    if (!inner || inner === hit) break;
+    hit = inner;
+  }
+  for (let node = hit; node; node = node.parentElement || (node.getRootNode && node.getRootNode().host)) {
+    if (node === el) return { x, y };
+  }
+  const cover = hit ? `${hit.tagName} "${(hit.innerText || '').trim().slice(0, 30)}"` : 'nothing';
+  return { refused: `covered by ${cover} at ${x},${y}` };
 }
 
 module.exports = { sleep, outcome, pageTools };

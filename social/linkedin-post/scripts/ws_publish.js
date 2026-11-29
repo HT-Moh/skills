@@ -106,9 +106,7 @@ async function fillSchedule(s) {
 
 async function typeInto(s, spec, value) {
   const { page } = s;
-  const box = await s.deepCenter(spec);
-  if (!box) return false;
-  await page.mouse.click(box.x, box.y);
+  if (!await s.clickDeep(spec)) return false;
   await sleep(200);
   // Select-all, then type over the selection. The time field is masked: pressing Delete
   // first empties the mask and the next keystrokes lose the hour or the minutes.
