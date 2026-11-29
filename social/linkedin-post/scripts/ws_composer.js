@@ -123,14 +123,15 @@ async function attachDocument(s) {
 
   // The title box only renders once the upload has been accepted, so its appearance
   // is the readiness signal — there is no separate progress state to poll.
+  const TITLE_BOX = { tag: 'INPUT', phRe: 'descriptive title' };
   let titleBox = null;
   for (let i = 0; i < 40 && !titleBox; i++) {
     await sleep(1000);
-    titleBox = await s.deepCenter({ tag: 'INPUT', phRe: 'descriptive title' });
+    titleBox = await s.deepCenter(TITLE_BOX);
   }
   if (!titleBox) { await s.snap('no_doc_title'); return outcome(false, 'document-upload'); }
 
-  await page.mouse.click(titleBox.x, titleBox.y);
+  if (!await s.clickDeep(TITLE_BOX)) { await s.snap('no_doc_title_click'); return outcome(false, 'document-title'); }
   await sleep(300);
   // LinkedIn requires a title; fall back to the filename so a caller that omits one
   // still produces a valid post rather than a blocked Done button.

@@ -50,7 +50,7 @@ LinkedIn changes its DOM.
 ## Tests
 
 ```bash
-cd scripts && python3 -m pytest -q test_local_chrome.py && node --test test_ws_flow.js
+cd scripts && python3 -m pytest -q test_local_chrome.py && node --test test_ws_flow.js test_ws_page_chrome.js
 ```
 
 ## HTTP mode

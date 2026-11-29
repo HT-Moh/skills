@@ -1,0 +1,72 @@
+// clickDeep clicks only the control it found, in a real headless Chrome on a local fixture.
+// No network, no LinkedIn. Skipped when no Chrome is installed.
+// Run: node --test test_ws_page_chrome.js
+//
+// Regression: a link-preview "Dismiss" scrolled out of view inside the composer had its
+// bounding-rect centre over the composer's "Post" button. The click landed on Post and
+// LinkedIn published the post immediately instead of scheduling it.
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const { pageTools } = require('./ws_page');
+
+const CHROME = [process.env.CHROME_PATH, '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser']
+  .find((candidate) => candidate && fs.existsSync(candidate));
+
+// The composer lives in an open shadow root, as LinkedIn's does. The scroller shows
+// y 0-400; the target sits at y 500 inside it, so before scrolling its centre is
+// (150, 520), which is on the Post button below the scroller.
+const COMPOSER = `<div>
+  <div id="scroller" style="position:absolute;top:0;left:0;width:600px;height:400px;overflow-y:auto">
+    <div style="position:relative;height:1200px">
+      <button id="target" aria-label="Dismiss" style="position:absolute;top:500px;left:100px;width:100px;height:40px"><span>x</span></button>
+    </div>
+  </div>
+  <button id="post" style="position:absolute;top:500px;left:0;width:600px;height:60px">Post</button>
+</div>`;
+const OVERLAY = '<div style="position:fixed;inset:0;background:#0003"></div>';
+const TARGET = { tag: 'BUTTON', ariaRe: '^dismiss$' };
+
+async function fixture(browser, extraHtml = '') {
+  const page = await browser.newPage();
+  await page.setViewport({ width: 800, height: 600 });
+  await page.setContent('<body style="margin:0"><div id="host"></div></body>');
+  await page.evaluate((html) => {
+    const root = document.getElementById('host').attachShadow({ mode: 'open' });
+    root.innerHTML = html;
+    window.clicks = [];
+    root.addEventListener('click', (e) => window.clicks.push(e.target.closest('button[id]')?.id || 'none'), true);
+  }, COMPOSER + extraHtml);
+  return { page, tools: pageTools(page, '/tmp', () => {}), clicks: () => page.evaluate(() => window.clicks) };
+}
+
+test('clickDeep on Chrome', { skip: !CHROME && 'no Chrome installed' }, async (t) => {
+  const puppeteer = require('puppeteer-core');
+  const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox'] });
+  t.after(() => browser.close());
+
+  await t.test('a target scrolled out of view is clicked, never the Post button under its old centre', async () => {
+    const { tools, clicks } = await fixture(browser);
+    assert.strictEqual(await tools.clickDeep(TARGET), true);
+    assert.deepStrictEqual(await clicks(), ['target']);
+  });
+
+  await t.test('a target covered by another element is refused and nothing is clicked', async () => {
+    const { tools, clicks } = await fixture(browser, OVERLAY);
+    assert.strictEqual(await tools.clickDeep(TARGET), false);
+    assert.deepStrictEqual(await clicks(), []);
+  });
+
+  await t.test('a control that is not on the page is reported missing and nothing is clicked', async () => {
+    const { tools, clicks } = await fixture(browser);
+    assert.deepStrictEqual([await tools.deepCenter({ tag: 'BUTTON', textExact: 'Schedule' }),
+      await tools.clickDeep({ tag: 'BUTTON', textExact: 'Schedule' })], [null, false]);
+    assert.deepStrictEqual(await clicks(), []);
+  });
+
+  await t.test('a visible target is clicked through its label child', async () => {
+    const { tools, clicks } = await fixture(browser);
+    assert.strictEqual(await tools.clickDeep({ tag: 'BUTTON', textExact: 'Post' }), true);
+    assert.deepStrictEqual(await clicks(), ['post']);
+  });
+});
