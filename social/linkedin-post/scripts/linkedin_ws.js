@@ -22,7 +22,7 @@ const puppeteer = require('puppeteer-core');
 const { sleep, outcome, pageTools } = require('./ws_page');
 const { scanMetrics, ownPosts, firstComment } = require('./ws_activity');
 const { compose } = require('./ws_composer');
-const { publish } = require('./ws_publish');
+const { publish, clickGuard } = require('./ws_publish');
 const { previewExact } = require('./ws_exact_preview');
 
 // post_linkedin.py kills this driver at 240 s (DRIVER_TIMEOUT_S), which loses the step it
@@ -88,7 +88,7 @@ async function run(ctx, exact = null) {
     });
     // Keepalive: a trivial CDP round-trip every 20s so the socket never goes idle >50s.
     keepalive = setInterval(() => { page.evaluate(() => 0).catch(() => {}); }, 20000);
-    const session = { ctx, page, say, at, ...pageTools(page, outdir, say) };
+    const session = { ctx, page, say, at, ...pageTools(page, outdir, say, clickGuard(ctx)) };
     watchdog = setTimeout(async () => {
       if (exact) {
         exact.channel.abort(Error(`exact driver timed out at ${step}`));

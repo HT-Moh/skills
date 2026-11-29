@@ -27,7 +27,7 @@ const COMPOSER = `<div>
 const OVERLAY = '<div style="position:fixed;inset:0;background:#0003"></div>';
 const TARGET = { tag: 'BUTTON', ariaRe: '^dismiss$' };
 
-async function fixture(browser, extraHtml = '') {
+async function fixture(browser, extraHtml = '', toolOptions = {}) {
   const page = await browser.newPage();
   await page.setViewport({ width: 800, height: 600 });
   await page.setContent('<body style="margin:0"><div id="host"></div></body>');
@@ -37,7 +37,7 @@ async function fixture(browser, extraHtml = '') {
     window.clicks = [];
     root.addEventListener('click', (e) => window.clicks.push(e.target.closest('button[id]')?.id || 'none'), true);
   }, COMPOSER + extraHtml);
-  return { page, tools: pageTools(page, '/tmp', () => {}), clicks: () => page.evaluate(() => window.clicks) };
+  return { page, tools: pageTools(page, '/tmp', () => {}, toolOptions), clicks: () => page.evaluate(() => window.clicks) };
 }
 
 test('clickDeep on Chrome', { skip: !CHROME && 'no Chrome installed' }, async (t) => {
@@ -61,6 +61,12 @@ test('clickDeep on Chrome', { skip: !CHROME && 'no Chrome installed' }, async (t
     const { tools, clicks } = await fixture(browser);
     assert.deepStrictEqual([await tools.deepCenter({ tag: 'BUTTON', textExact: 'Schedule' }),
       await tools.clickDeep({ tag: 'BUTTON', textExact: 'Schedule' })], [null, false]);
+    assert.deepStrictEqual(await clicks(), []);
+  });
+
+  await t.test('a button named in neverClick is refused even when it is the target', async () => {
+    const { tools, clicks } = await fixture(browser, '', { neverClick: ['Post'] });
+    assert.strictEqual(await tools.clickDeep({ tag: 'BUTTON', textExact: 'Post' }), false);
     assert.deepStrictEqual(await clicks(), []);
   });
 

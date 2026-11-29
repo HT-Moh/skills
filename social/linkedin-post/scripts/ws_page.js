@@ -10,7 +10,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // A step that returns null lets the run continue.
 const outcome = (ok, stage, extra = {}) => ({ ok, stage, extra });
 
-function pageTools(page, outdir, say) {
+// neverClick: texts of buttons clickDeep must never click, whatever spec found them. A
+// scheduled post passes ["Post"]: that button publishes immediately.
+function pageTools(page, outdir, say, { neverClick = [] } = {}) {
   const snap = async (name) => {
     try { await page.screenshot({ path: path.join(outdir, `${name}.jpg`), type: 'jpeg', quality: 50 }); }
     catch (e) { say(`screenshot ${name} failed: ${e.message}`); }
@@ -60,7 +62,7 @@ function pageTools(page, outdir, say) {
   // of view inside the composer once had its centre on "Post", and the click published the
   // post. Scroll the target into view, then click only when the target is the element there.
   const clickDeep = async (spec) => {
-    const aim = await withElement(spec, (el) => el.evaluate(aimAt));
+    const aim = await withElement(spec, (el) => el.evaluate(aimAt, neverClick));
     if (!aim) return false;
     if (aim.refused) { say(`refused click on ${JSON.stringify(spec)}: ${aim.refused}`); return false; }
     await page.mouse.click(aim.x, aim.y);
@@ -128,7 +130,7 @@ function centerOf(el) {
   return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) };
 }
 
-function aimAt(el) {
+function aimAt(el, neverClick) {
   el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
   const r = el.getBoundingClientRect();
   if (r.width === 0 && r.height === 0) return { refused: 'not rendered' };
@@ -141,9 +143,11 @@ function aimAt(el) {
     if (!inner || inner === hit) break;
     hit = inner;
   }
-  for (let node = hit; node; node = node.parentElement || (node.getRootNode && node.getRootNode().host)) {
-    if (node === el) return { x, y };
-  }
+  const chain = [];
+  for (let node = hit; node; node = node.parentElement || (node.getRootNode && node.getRootNode().host)) chain.push(node);
+  const forbidden = chain.find((node) => node.tagName === 'BUTTON' && neverClick.includes((node.innerText || '').trim()));
+  if (forbidden) return { refused: `"${forbidden.innerText.trim()}" is never clicked in this run` };
+  if (chain.includes(el)) return { x, y };
   const cover = hit ? `${hit.tagName} "${(hit.innerText || '').trim().slice(0, 30)}"` : 'nothing';
   return { refused: `covered by ${cover} at ${x},${y}` };
 }

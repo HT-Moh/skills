@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const { compose } = require('./ws_composer');
-const { publish } = require('./ws_publish');
+const { publish, clickGuard } = require('./ws_publish');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -125,6 +125,11 @@ test('a document title box the checked click refuses stops the run and types no 
   const result = await compose(s);
   assert.deepStrictEqual([result?.ok, result?.stage], [false, 'document-title']);
   assert.ok(!typed.includes('deck'));
+});
+
+test('a scheduled post forbids clicking Post; an immediate post does not', () => {
+  assert.deepStrictEqual([clickGuard({ schedule: true }), clickGuard({ schedule: false })],
+    [{ neverClick: ['Post'] }, { neverClick: [] }]);
 });
 
 test('a feed without "Start a post" stops the run at open-composer', async () => {
