@@ -42,10 +42,7 @@ const MEDIA_BUTTON = { tag: 'BUTTON', ariaRe: '^(add )?media$' };
 // (Nov 2026). The card's remove button is labelled "Dismiss", like the composer's own close
 // button, which sits before the editor; the card's sits after it.
 const LINK_PREVIEW_REMOVE = { tag: 'BUTTON', ariaRe: '^dismiss$', inComposer: true, afterEditor: true };
-// Live, 1.2 s after the card's Dismiss the Post button still spun and Media was still
-// missing (Nov 2026). Poll for Media instead of guessing one delay.
-const MEDIA_RETURN_WAIT_MS = 10000;
-const MEDIA_POLL_MS = 500;
+const PREVIEW_REMOVED_MS = 1200;
 
 async function compose(s) {
   const opened = await openComposer(s);
@@ -176,11 +173,7 @@ async function removeLinkPreview(s) {
   if (await s.deepCenter(MEDIA_BUTTON)) return;
   if (!await s.clickDeep(LINK_PREVIEW_REMOVE)) return;
   s.say('removed the link preview, which hides the Media button');
-  for (let waited = 0; waited < MEDIA_RETURN_WAIT_MS; waited += MEDIA_POLL_MS) {
-    await sleep(MEDIA_POLL_MS);
-    if (await s.deepCenter(MEDIA_BUTTON)) return;
-  }
-  await s.snap('link_preview_removed');
+  await sleep(PREVIEW_REMOVED_MS);
 }
 
 async function uploadLocal(page, paths) {
