@@ -26,6 +26,12 @@ function publish(s) {
   return s.ctx.schedule ? schedulePost(s) : postNow(s);
 }
 
+// What clickDeep must refuse in this run. Before the schedule is set, the composer's main
+// button reads "Post" and publishes immediately; a scheduled run never needs it.
+function clickGuard(ctx) {
+  return { neverClick: ctx.schedule ? ['Post'] : [] };
+}
+
 async function postNow(s) {
   if (!s.ctx.confirm) { await s.snap('preview'); return outcome(true, 'preview', { note: 'dry-run — not published' }); }
   const posted = await s.clickDeep({ tag: 'BUTTON', textExact: 'Post', notDisabled: true });
@@ -147,4 +153,4 @@ async function submitError(page) {
   return null;
 }
 
-module.exports = { publish };
+module.exports = { publish, clickGuard };
