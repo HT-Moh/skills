@@ -37,12 +37,6 @@ const MEDIA_MIME = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/
   '.mov': 'video/quicktime', '.webm': 'video/webm' };
 // The button's label is "Media" since LinkedIn's Oct 2026 composer; it was "Add media".
 const MEDIA_BUTTON = { tag: 'BUTTON', ariaRe: '^(add )?media$' };
-// A web address in the text makes LinkedIn attach a link-preview card, and while the card
-// shows, the composer has no Media button: a post naming "btc2h.com" failed at add-media
-// (Nov 2026). The card's remove button is labelled "Dismiss", like the composer's own close
-// button, which sits before the editor; the card's sits after it.
-const LINK_PREVIEW_REMOVE = { tag: 'BUTTON', ariaRe: '^dismiss$', inComposer: true, afterEditor: true };
-const PREVIEW_REMOVED_MS = 1200;
 
 async function compose(s) {
   const opened = await openComposer(s);
@@ -157,7 +151,6 @@ async function attachMedia(s) {
   const mediaList = (Array.isArray(mediaPaths) && mediaPaths.length) ? mediaPaths : (mediaPath ? [mediaPath] : []);
   if (!mediaList.length) return null;
   s.at('add-media');
-  await removeLinkPreview(s);
   if (!await s.clickDeep(MEDIA_BUTTON)) { await s.snap('no_add_media'); return outcome(false, 'add-media'); }
   await sleep(1800);
   // A local browser reads the files from disk itself, which is how a person's upload
@@ -165,15 +158,6 @@ async function attachMedia(s) {
   const injected = s.ctx.localBrowser ? await uploadLocal(s.page, mediaList) : await injectFiles(s.page, mediaList);
   if (injected !== 'injected') { await s.snap('media_inject_fail'); return outcome(false, 'media-inject', { detail: injected }); }
   return await finishMedia(s, mediaList.length);
-}
-
-// Only when Media is missing: with Media showing there is no card, and a "Dismiss" found
-// anyway could close the composer.
-async function removeLinkPreview(s) {
-  if (await s.deepCenter(MEDIA_BUTTON)) return;
-  if (!await s.clickDeep(LINK_PREVIEW_REMOVE)) return;
-  s.say('removed the link preview, which hides the Media button');
-  await sleep(PREVIEW_REMOVED_MS);
 }
 
 async function uploadLocal(page, paths) {
