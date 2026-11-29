@@ -47,13 +47,7 @@ function pageTools(page, outdir, say) {
   const deepCenter = (spec) => page.evaluate((s) => {
     const ariaRe = s.ariaRe ? new RegExp(s.ariaRe, 'i') : null;
     const textRe = s.textRe ? new RegExp(s.textRe, 'i') : null;
-    const isEditor = (el) => el.getAttribute && el.getAttribute('contenteditable') === 'true';
-    // afterEditor: match only what follows the post editor in tree order. The composer's
-    // close button and a link preview's remove button are both labelled "Dismiss"; the close
-    // button comes before the editor, the preview card after it (seen live, Nov 2026).
-    let editorPassed = !s.afterEditor;
     const match = (el) => {
-      if (!editorPassed) { editorPassed = isEditor(el); return false; }
       if (s.tag && el.tagName !== s.tag) return false;
       if (s.role && (el.getAttribute && el.getAttribute('role')) !== s.role) return false;
       if (s.notDisabled && el.disabled) return false;
@@ -78,7 +72,7 @@ function pageTools(page, outdir, say) {
     // visible one), so the composer is found as the smallest ancestor of the post editor
     // that also holds the "Post" button. Climbing crosses shadow roots through their host.
     const composer = () => {
-      const editor = walk(document, isEditor);
+      const editor = walk(document, (el) => el.getAttribute && el.getAttribute('contenteditable') === 'true');
       for (let node = editor; node; node = node.parentElement || (node.getRootNode && node.getRootNode().host)) {
         if (walk(node, (el) => el.tagName === 'BUTTON' && (el.innerText || '').trim() === 'Post')) return node;
       }

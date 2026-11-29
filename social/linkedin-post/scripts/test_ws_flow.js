@@ -98,56 +98,6 @@ test('preview waits for the composer to finish loading after Confirm', async () 
   assert.deepStrictEqual(s.clicked, ['Confirm']);
 });
 
-// A composer that opens, takes the text and has no file input, so attaching media ends at
-// media-inject: far enough to see which buttons the run clicked.
-function composerSession(found) {
-  const s = stubSession({ text: 'Notes at btc2h.com', mediaPath: 'card.png', localBrowser: true }, { found });
-  s.page.$ = async () => ({ click: async () => {} });
-  s.page.evaluateHandle = async () => ({ asElement: () => null });
-  return s;
-}
-
-const MEDIA = '^(add )?media$';
-const DISMISS = '^dismiss$';
-
-test('a link preview that hides Media is removed before Media is clicked', async () => {
-  let preview = true;
-  const s = composerSession((spec) => (spec.ariaRe === DISMISS ? preview : spec.ariaRe === MEDIA ? !preview : true));
-  const clickDeep = s.clickDeep;
-  s.clickDeep = async (spec) => {
-    const hit = await clickDeep(spec);
-    if (hit && spec.ariaRe === DISMISS) preview = false;
-    return hit;
-  };
-  const result = await compose(s);
-  assert.deepStrictEqual([result.stage, s.clicked], ['media-inject', [DISMISS, MEDIA]]);
-});
-
-// Seen live: 1.2 s after the card's Dismiss, the Post button still spun and Media was missing.
-test('Media that returns slowly after the link preview is removed is still clicked', async () => {
-  let preview = true;
-  let mediaLookups = 0;
-  const s = composerSession((spec) => {
-    if (spec.ariaRe === DISMISS) return preview;
-    if (spec.ariaRe === MEDIA) return !preview && ++mediaLookups > 3;
-    return true;
-  });
-  const clickDeep = s.clickDeep;
-  s.clickDeep = async (spec) => {
-    const hit = await clickDeep(spec);
-    if (hit && spec.ariaRe === DISMISS) preview = false;
-    return hit;
-  };
-  const result = await compose(s);
-  assert.deepStrictEqual([result.stage, s.clicked], ['media-inject', [DISMISS, MEDIA]]);
-});
-
-test('a composer that shows Media never clicks a Dismiss button', async () => {
-  const s = composerSession(() => true);
-  await compose(s);
-  assert.deepStrictEqual(s.clicked, [MEDIA]);
-});
-
 test('a feed without "Start a post" stops the run at open-composer', async () => {
   const s = stubSession({ text: 'hello' }, { found: () => false });
   const result = await compose(s);
