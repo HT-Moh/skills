@@ -18,31 +18,11 @@ function pageTools(page, outdir, say, { neverClick = [] } = {}) {
     catch (e) { say(`screenshot ${name} failed: ${e.message}`); }
   };
   // When a control is not found, the screenshot shows what a person sees but not the labels
-  // the search matches on. Save every link and button whose label or text names scheduling
-  // or posting, shadow roots included, with the ancestor tags that locate it.
+  // the search matches on. Save every control on the page, not only those whose label names
+  // the wanted action: a renamed control is exactly the one such a filter drops.
   const saveControls = async (name) => {
     try {
-      const controls = await page.evaluate(() => {
-        const found = [];
-        const named = /schedul|^post$/i;
-        const walk = (root) => {
-          for (const el of (root.querySelectorAll ? root.querySelectorAll('*') : [])) {
-            const aria = (el.getAttribute && el.getAttribute('aria-label')) || '';
-            const text = (el.innerText || '').trim().slice(0, 40);
-            if (/^(A|BUTTON)$/.test(el.tagName) && (named.test(aria) || named.test(text))) {
-              const r = el.getBoundingClientRect();
-              const path = [];
-              for (let n = el.parentElement; n && path.length < 8; n = n.parentElement) {
-                path.push(`${n.tagName}${n.getAttribute('role') ? `[role=${n.getAttribute('role')}]` : ''}`);
-              }
-              found.push({ tag: el.tagName, aria, text, visible: r.width > 0 && r.height > 0, path: path.join(' < ') });
-            }
-            if (el.shadowRoot) walk(el.shadowRoot);
-          }
-        };
-        walk(document);
-        return found;
-      });
+      const controls = await page.evaluate(listControls);
       fs.writeFileSync(path.join(outdir, `${name}.controls.json`), JSON.stringify(controls, null, 1));
     } catch (e) { say(`controls ${name} failed: ${e.message}`); }
   };
@@ -84,16 +64,22 @@ function pageTools(page, outdir, say, { neverClick = [] } = {}) {
 }
 
 // The functions below run inside the page: Puppeteer serializes each one on its own, so
-// none of them may use a name from this module.
+// none of them may use a name from this module. That is why findDeep and listControls each
+// carry the same `nameOf`: a control's name is its aria-label or, when LinkedIn names it
+// through aria-labelledby (the clock once a post is queued), the text of the elements that
+// attribute points at.
 
 function findDeep(s) {
+  const nameOf = (el) => el.getAttribute('aria-label') || (el.getAttribute('aria-labelledby') || '')
+    .split(/\s+/).map((id) => el.getRootNode().getElementById?.(id)?.textContent.trim() || '')
+    .filter(Boolean).join(' ');
   const ariaRe = s.ariaRe ? new RegExp(s.ariaRe, 'i') : null;
   const textRe = s.textRe ? new RegExp(s.textRe, 'i') : null;
   const match = (el) => {
     if (s.tag && el.tagName !== s.tag) return false;
     if (s.role && (el.getAttribute && el.getAttribute('role')) !== s.role) return false;
     if (s.notDisabled && el.disabled) return false;
-    const aria = (el.getAttribute && el.getAttribute('aria-label')) || '';
+    const aria = el.getAttribute ? nameOf(el) : '';
     const txt = (el.innerText || '').trim();
     if (ariaRe && !ariaRe.test(aria)) return false;
     if (textRe && !textRe.test(el.innerText || '')) return false;
@@ -122,6 +108,40 @@ function findDeep(s) {
   };
   const scope = s.inComposer ? composer() : document;
   return scope ? walk(scope) : null;
+}
+
+// Every link and button, shadow roots included. A control's own label can be empty while an
+// icon inside it carries the name, so the labels of its descendants are listed too; its
+// attributes and ancestor tags are what a new selector would match on.
+function listControls() {
+  const found = [];
+  const nameOf = (el) => el.getAttribute('aria-label') || (el.getAttribute('aria-labelledby') || '')
+    .split(/\s+/).map((id) => el.getRootNode().getElementById?.(id)?.textContent.trim() || '')
+    .filter(Boolean).join(' ');
+  const labelOf = (el) => el.getAttribute('aria-label') || el.getAttribute('title') || '';
+  const attributesOf = (el) => Object.fromEntries([...el.attributes]
+    .filter((attr) => attr.name !== 'style').map((attr) => [attr.name, attr.value.slice(0, 80)]));
+  const pathOf = (el) => {
+    const tags = [];
+    for (let n = el.parentElement; n && tags.length < 8; n = n.parentElement) {
+      tags.push(`${n.tagName}${n.getAttribute('role') ? `[role=${n.getAttribute('role')}]` : ''}`);
+    }
+    return tags.join(' < ');
+  };
+  const walk = (root) => {
+    for (const el of (root.querySelectorAll ? root.querySelectorAll('*') : [])) {
+      if (/^(A|BUTTON)$/.test(el.tagName) || el.getAttribute('role') === 'button') {
+        const r = el.getBoundingClientRect();
+        found.push({ tag: el.tagName, aria: nameOf(el),
+          text: (el.innerText || '').trim().slice(0, 40),
+          innerLabels: [...el.querySelectorAll('[aria-label],[title]')].map(labelOf),
+          attributes: attributesOf(el), visible: r.width > 0 && r.height > 0, path: pathOf(el) });
+      }
+      if (el.shadowRoot) walk(el.shadowRoot);
+    }
+  };
+  walk(document);
+  return found;
 }
 
 function centerOf(el) {

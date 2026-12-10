@@ -9,6 +9,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
 const { pageTools } = require('./ws_page');
+const { OPEN_SCHEDULE } = require('./ws_publish');
 
 const CHROME = [process.env.CHROME_PATH, '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser']
   .find((candidate) => candidate && fs.existsSync(candidate));
@@ -35,10 +36,20 @@ async function fixture(browser, extraHtml = '', toolOptions = {}) {
     const root = document.getElementById('host').attachShadow({ mode: 'open' });
     root.innerHTML = html;
     window.clicks = [];
-    root.addEventListener('click', (e) => window.clicks.push(e.target.closest('button[id]')?.id || 'none'), true);
+    root.addEventListener('click', (e) => window.clicks.push(e.target.closest('[id]')?.id || 'none'), true);
   }, COMPOSER + extraHtml);
   return { page, tools: pageTools(page, '/tmp', () => {}, toolOptions), clicks: () => page.evaluate(() => window.clicks) };
 }
+
+// Regression: with one post already queued, LinkedIn's clock control is a link whose text is
+// the count "1" and whose name, "Scheduled (1)", comes through aria-labelledby. The dump kept
+// only controls whose own label named scheduling, so the failed run listed just "Post", and
+// the "^scheduled$" match on aria-label never found the link.
+const COUNTED_CLOCK = `<div contenteditable="true">post body</div>
+  <span id="clock-name" hidden>Scheduled (1)</span>
+  <a id="clock" class="clock-with-count" aria-labelledby="clock-name" aria-haspopup="dialog" href="#"
+     onclick="event.preventDefault()" style="position:absolute;top:500px;left:620px;width:80px;height:40px">
+  <svg aria-label="Clock" width="16" height="16"></svg><span>1</span></a>`;
 
 test('clickDeep on Chrome', { skip: !CHROME && 'no Chrome installed' }, async (t) => {
   const puppeteer = require('puppeteer-core');
@@ -70,9 +81,46 @@ test('clickDeep on Chrome', { skip: !CHROME && 'no Chrome installed' }, async (t
     assert.deepStrictEqual(await clicks(), []);
   });
 
+  await t.test('a control named through aria-labelledby is found by that name', async () => {
+    const { tools } = await fixture(browser, COUNTED_CLOCK);
+    assert.notStrictEqual(await tools.deepCenter({ tag: 'A', ariaRe: '^scheduled \\(1\\)$' }), null);
+  });
+
+  await t.test('the schedule link is opened when a queued post adds its count to the name', async () => {
+    const { tools, clicks } = await fixture(browser, COUNTED_CLOCK);
+    assert.strictEqual(await tools.clickFirst(OPEN_SCHEDULE), true);
+    assert.deepStrictEqual(await clicks(), ['clock']);
+  });
+
   await t.test('a visible target is clicked through its label child', async () => {
     const { tools, clicks } = await fixture(browser);
     assert.strictEqual(await tools.clickDeep({ tag: 'BUTTON', textExact: 'Post' }), true);
     assert.deepStrictEqual(await clicks(), ['post']);
+  });
+});
+
+test('saveControls on Chrome', { skip: !CHROME && 'no Chrome installed' }, async (t) => {
+  const os = require('os');
+  const path = require('path');
+  const puppeteer = require('puppeteer-core');
+  const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox'] });
+  t.after(() => browser.close());
+
+  await t.test('a control whose label never names scheduling is still listed, with its inner labels', async () => {
+    const { page } = await fixture(browser, COUNTED_CLOCK);
+    const outdir = fs.mkdtempSync(path.join(os.tmpdir(), 'controls-'));
+    await pageTools(page, outdir, () => {}).saveControls('missing');
+    const controls = JSON.parse(fs.readFileSync(path.join(outdir, 'missing.controls.json'), 'utf8'));
+    const clock = controls.find((control) => control.attributes.id === 'clock');
+    assert.deepStrictEqual([clock.text, clock.innerLabels, clock.attributes.class, clock.visible],
+      ['1', ['Clock'], 'clock-with-count', true]);
+  });
+
+  await t.test('a control named through aria-labelledby is listed with that name', async () => {
+    const { page } = await fixture(browser, COUNTED_CLOCK);
+    const outdir = fs.mkdtempSync(path.join(os.tmpdir(), 'controls-'));
+    await pageTools(page, outdir, () => {}).saveControls('missing');
+    const controls = JSON.parse(fs.readFileSync(path.join(outdir, 'missing.controls.json'), 'utf8'));
+    assert.strictEqual(controls.find((control) => control.attributes.id === 'clock').aria, 'Scheduled (1)');
   });
 });

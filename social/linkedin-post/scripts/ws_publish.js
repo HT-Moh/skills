@@ -10,14 +10,15 @@ const SUBMIT_WAIT_MS = 20000;
 // a toast ("We encountered a problem uploading your image. Return to draft.") and keeps
 // the post as a draft, so a clicked button alone is no proof. Watch for that toast.
 const SUBMIT_ERROR = /problem uploading|return to draft|something went wrong|couldn.t (post|schedule)/i;
-// LinkedIn's Oct 2026 composer: the clock is a link labelled "Scheduled", the dialog's Date
+// LinkedIn's Oct 2026 composer: the clock is a link named "Scheduled", or "Scheduled (1)"
+// through aria-labelledby once a post is queued, with the count as its text. The dialog's Date
 // (mm/dd/yyyy) and Time fields accept typed values, and "Confirm" closes it. Escape now
 // closes the whole dialog, so each field is left with Tab. LinkedIn echoes the result as
 // "Posting at Tue, Oct 6, 9:00 AM"; that line is checked against the wanted slot before
 // anything is confirmed, so a value LinkedIn rejected can never schedule the wrong time.
 // inComposer: the page behind the composer can hold its own "Scheduled" link; clicking it
 // would leave the composer.
-const OPEN_SCHEDULE = [{ tag: 'A', ariaRe: '^scheduled$', inComposer: true },
+const OPEN_SCHEDULE = [{ tag: 'A', ariaRe: '^scheduled( \\(\\d+\\))?$', inComposer: true },
                        { tag: 'BUTTON', ariaRe: 'schedule post', inComposer: true }];
 const DATE_INPUT = { tag: 'INPUT', phRe: '^mm/dd/yyyy$' };
 const TIME_INPUT = { tag: 'INPUT', valRe: '^\\d{1,2}:\\d{2}\\s?[AP]M$' };
@@ -153,4 +154,4 @@ async function submitError(page) {
   return null;
 }
 
-module.exports = { publish, clickGuard };
+module.exports = { publish, clickGuard, OPEN_SCHEDULE };
