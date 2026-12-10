@@ -38,7 +38,11 @@ export default async function ({ page, context }) {
       if (s.tag && el.tagName !== s.tag) return false;
       if (s.role && (el.getAttribute && el.getAttribute('role')) !== s.role) return false;
       if (s.notDisabled && el.disabled) return false;
-      const aria = (el.getAttribute && el.getAttribute('aria-label')) || '';
+      // A name given through aria-labelledby counts: LinkedIn names the clock that way once a
+      // post is queued.
+      const aria = !el.getAttribute ? '' : el.getAttribute('aria-label') || (el.getAttribute('aria-labelledby') || '')
+        .split(/\s+/).map((id) => el.getRootNode().getElementById?.(id)?.textContent.trim() || '')
+        .filter(Boolean).join(' ');
       const txt = (el.innerText || '').trim();
       if (ariaRe && !ariaRe.test(aria)) return false;
       if (textRe && !textRe.test(el.innerText || '')) return false;
@@ -212,12 +216,14 @@ export default async function ({ page, context }) {
     }
 
     // --- Schedule dialog ------------------------------------------------
-    // LinkedIn's Oct 2026 composer: the clock is a link labelled "Scheduled", the dialog's Date
-    // (mm/dd/yyyy) and Time fields accept typed values, and "Confirm" closes it. Escape now
+    // LinkedIn's Oct 2026 composer: the clock is a link named "Scheduled", or "Scheduled (1)"
+    // through aria-labelledby once a post is queued. The dialog's Date (mm/dd/yyyy) and Time
+    // fields accept typed values, and "Confirm" closes it. Escape now
     // closes the whole dialog, so each field is left with Tab. LinkedIn echoes the result as
     // "Posting at Tue, Oct 6, 9:00 AM"; that line is checked against the wanted slot before
     // anything is confirmed, so a value LinkedIn rejected can never schedule the wrong time.
-    const OPEN_SCHEDULE = [{ tag: 'A', ariaRe: '^scheduled$' }, { tag: 'BUTTON', ariaRe: 'schedule post' }];
+    const OPEN_SCHEDULE = [{ tag: 'A', ariaRe: '^scheduled( \\(\\d+\\))?$' },
+                           { tag: 'BUTTON', ariaRe: 'schedule post' }];
     if (!await clickFirst(OPEN_SCHEDULE)) { await snap('no_schedule_button'); return done(false, 'open-schedule'); }
     await sleep(2000);
     const typeInto = async (spec, value) => {

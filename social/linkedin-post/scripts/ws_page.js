@@ -64,16 +64,22 @@ function pageTools(page, outdir, say, { neverClick = [] } = {}) {
 }
 
 // The functions below run inside the page: Puppeteer serializes each one on its own, so
-// none of them may use a name from this module.
+// none of them may use a name from this module. That is why findDeep and listControls each
+// carry the same `nameOf`: a control's name is its aria-label or, when LinkedIn names it
+// through aria-labelledby (the clock once a post is queued), the text of the elements that
+// attribute points at.
 
 function findDeep(s) {
+  const nameOf = (el) => el.getAttribute('aria-label') || (el.getAttribute('aria-labelledby') || '')
+    .split(/\s+/).map((id) => el.getRootNode().getElementById?.(id)?.textContent.trim() || '')
+    .filter(Boolean).join(' ');
   const ariaRe = s.ariaRe ? new RegExp(s.ariaRe, 'i') : null;
   const textRe = s.textRe ? new RegExp(s.textRe, 'i') : null;
   const match = (el) => {
     if (s.tag && el.tagName !== s.tag) return false;
     if (s.role && (el.getAttribute && el.getAttribute('role')) !== s.role) return false;
     if (s.notDisabled && el.disabled) return false;
-    const aria = (el.getAttribute && el.getAttribute('aria-label')) || '';
+    const aria = el.getAttribute ? nameOf(el) : '';
     const txt = (el.innerText || '').trim();
     if (ariaRe && !ariaRe.test(aria)) return false;
     if (textRe && !textRe.test(el.innerText || '')) return false;
@@ -109,6 +115,9 @@ function findDeep(s) {
 // attributes and ancestor tags are what a new selector would match on.
 function listControls() {
   const found = [];
+  const nameOf = (el) => el.getAttribute('aria-label') || (el.getAttribute('aria-labelledby') || '')
+    .split(/\s+/).map((id) => el.getRootNode().getElementById?.(id)?.textContent.trim() || '')
+    .filter(Boolean).join(' ');
   const labelOf = (el) => el.getAttribute('aria-label') || el.getAttribute('title') || '';
   const attributesOf = (el) => Object.fromEntries([...el.attributes]
     .filter((attr) => attr.name !== 'style').map((attr) => [attr.name, attr.value.slice(0, 80)]));
@@ -123,7 +132,7 @@ function listControls() {
     for (const el of (root.querySelectorAll ? root.querySelectorAll('*') : [])) {
       if (/^(A|BUTTON)$/.test(el.tagName) || el.getAttribute('role') === 'button') {
         const r = el.getBoundingClientRect();
-        found.push({ tag: el.tagName, aria: el.getAttribute('aria-label') || '',
+        found.push({ tag: el.tagName, aria: nameOf(el),
           text: (el.innerText || '').trim().slice(0, 40),
           innerLabels: [...el.querySelectorAll('[aria-label],[title]')].map(labelOf),
           attributes: attributesOf(el), visible: r.width > 0 && r.height > 0, path: pathOf(el) });
