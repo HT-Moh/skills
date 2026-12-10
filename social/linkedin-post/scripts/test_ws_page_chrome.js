@@ -76,3 +76,27 @@ test('clickDeep on Chrome', { skip: !CHROME && 'no Chrome installed' }, async (t
     assert.deepStrictEqual(await clicks(), ['post']);
   });
 });
+
+// Regression: with one post already queued, LinkedIn's clock control showed only an icon and
+// the count "1". The dump kept only controls whose label named scheduling, so the failed
+// run's controls file listed just "Post" and could not show what to match.
+const COUNTED_CLOCK = `<button id="clock" class="clock-with-count" style="position:absolute;top:500px;left:620px;width:80px;height:40px">
+  <svg aria-label="Clock" width="16" height="16"></svg><span>1</span></button>`;
+
+test('saveControls on Chrome', { skip: !CHROME && 'no Chrome installed' }, async (t) => {
+  const os = require('os');
+  const path = require('path');
+  const puppeteer = require('puppeteer-core');
+  const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox'] });
+  t.after(() => browser.close());
+
+  await t.test('a control whose label never names scheduling is still listed, with its inner labels', async () => {
+    const { page } = await fixture(browser, COUNTED_CLOCK);
+    const outdir = fs.mkdtempSync(path.join(os.tmpdir(), 'controls-'));
+    await pageTools(page, outdir, () => {}).saveControls('missing');
+    const controls = JSON.parse(fs.readFileSync(path.join(outdir, 'missing.controls.json'), 'utf8'));
+    const clock = controls.find((control) => control.attributes.id === 'clock');
+    assert.deepStrictEqual([clock.text, clock.innerLabels, clock.attributes.class, clock.visible],
+      ['1', ['Clock'], 'clock-with-count', true]);
+  });
+});

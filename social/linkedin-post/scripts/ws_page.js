@@ -18,31 +18,11 @@ function pageTools(page, outdir, say, { neverClick = [] } = {}) {
     catch (e) { say(`screenshot ${name} failed: ${e.message}`); }
   };
   // When a control is not found, the screenshot shows what a person sees but not the labels
-  // the search matches on. Save every link and button whose label or text names scheduling
-  // or posting, shadow roots included, with the ancestor tags that locate it.
+  // the search matches on. Save every control on the page, not only those whose label names
+  // the wanted action: a renamed control is exactly the one such a filter drops.
   const saveControls = async (name) => {
     try {
-      const controls = await page.evaluate(() => {
-        const found = [];
-        const named = /schedul|^post$/i;
-        const walk = (root) => {
-          for (const el of (root.querySelectorAll ? root.querySelectorAll('*') : [])) {
-            const aria = (el.getAttribute && el.getAttribute('aria-label')) || '';
-            const text = (el.innerText || '').trim().slice(0, 40);
-            if (/^(A|BUTTON)$/.test(el.tagName) && (named.test(aria) || named.test(text))) {
-              const r = el.getBoundingClientRect();
-              const path = [];
-              for (let n = el.parentElement; n && path.length < 8; n = n.parentElement) {
-                path.push(`${n.tagName}${n.getAttribute('role') ? `[role=${n.getAttribute('role')}]` : ''}`);
-              }
-              found.push({ tag: el.tagName, aria, text, visible: r.width > 0 && r.height > 0, path: path.join(' < ') });
-            }
-            if (el.shadowRoot) walk(el.shadowRoot);
-          }
-        };
-        walk(document);
-        return found;
-      });
+      const controls = await page.evaluate(listControls);
       fs.writeFileSync(path.join(outdir, `${name}.controls.json`), JSON.stringify(controls, null, 1));
     } catch (e) { say(`controls ${name} failed: ${e.message}`); }
   };
@@ -122,6 +102,37 @@ function findDeep(s) {
   };
   const scope = s.inComposer ? composer() : document;
   return scope ? walk(scope) : null;
+}
+
+// Every link and button, shadow roots included. A control's own label can be empty while an
+// icon inside it carries the name, so the labels of its descendants are listed too; its
+// attributes and ancestor tags are what a new selector would match on.
+function listControls() {
+  const found = [];
+  const labelOf = (el) => el.getAttribute('aria-label') || el.getAttribute('title') || '';
+  const attributesOf = (el) => Object.fromEntries([...el.attributes]
+    .filter((attr) => attr.name !== 'style').map((attr) => [attr.name, attr.value.slice(0, 80)]));
+  const pathOf = (el) => {
+    const tags = [];
+    for (let n = el.parentElement; n && tags.length < 8; n = n.parentElement) {
+      tags.push(`${n.tagName}${n.getAttribute('role') ? `[role=${n.getAttribute('role')}]` : ''}`);
+    }
+    return tags.join(' < ');
+  };
+  const walk = (root) => {
+    for (const el of (root.querySelectorAll ? root.querySelectorAll('*') : [])) {
+      if (/^(A|BUTTON)$/.test(el.tagName) || el.getAttribute('role') === 'button') {
+        const r = el.getBoundingClientRect();
+        found.push({ tag: el.tagName, aria: el.getAttribute('aria-label') || '',
+          text: (el.innerText || '').trim().slice(0, 40),
+          innerLabels: [...el.querySelectorAll('[aria-label],[title]')].map(labelOf),
+          attributes: attributesOf(el), visible: r.width > 0 && r.height > 0, path: pathOf(el) });
+      }
+      if (el.shadowRoot) walk(el.shadowRoot);
+    }
+  };
+  walk(document);
+  return found;
 }
 
 function centerOf(el) {
