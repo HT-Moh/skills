@@ -1,10 +1,17 @@
 """Optional delegated cgroup-v2 containment for one synchronous process scope."""
+import errno
 import os
 from pathlib import Path
 import uuid
 
 ROOT = Path("/sys/fs/cgroup")
 MAX_GROUPS = 4096
+
+
+def _removed(error):
+    """True when the group was removed: before the open (ENOENT) or after it (ENODEV, which
+    the kernel answers for a read or write on a removed group's open file)."""
+    return isinstance(error, FileNotFoundError) or getattr(error, "errno", None) == errno.ENODEV
 
 
 class OwnedCgroup:
@@ -57,7 +64,9 @@ class OwnedCgroup:
         for path in self.directories():
             try:
                 pids.update(map(int, (path / "cgroup.procs").read_text().split()))
-            except FileNotFoundError:
+            except OSError as error:
+                if not _removed(error):
+                    raise
                 continue  # a nested owner removed its empty group
         return pids
 
@@ -68,7 +77,12 @@ class OwnedCgroup:
     def kill(self):
         # Kernel atomically kills the entire contained tree, including concurrent
         # forks and setsid descendants. No numerical process/group IDs are used.
-        (self.path / "cgroup.kill").write_text("1")
+        try:
+            (self.path / "cgroup.kill").write_text("1")
+        except OSError as error:
+            if not _removed(error):
+                raise
+            # A removed group holds no process left to kill.
 
     def remove(self):
         errors = []
