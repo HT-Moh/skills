@@ -13,6 +13,11 @@ from test_exact_publisher import SCRIPTS
 from test_exact_exchange import schedule
 from test_capture_exchange import envelope, wire, ack
 
+# A publisher started as a real process admits a request against the real clock, so its
+# instant must stay ahead of every day this suite runs. The shared fixture's instant suits
+# only in-process tests, which pin NOW to 2026-11-18.
+REAL_CLOCK_INSTANT = "2099-11-24T07:30:00Z"
+
 SUPERVISOR = """
 import sys
 from pathlib import Path
@@ -107,7 +112,7 @@ def start(tmp_path, *, source=SOURCE, browser=BROWSER, preparation=PREPARATION,
     with snapshot(runtime) as (_, digest):
         pass
     text = 'Écriture 🙂 "quoted"\\line\n'
-    value = envelope(schedule(scheduled_at="2099-11-24T07:30:00Z", text=text,
+    value = envelope(schedule(scheduled_at=REAL_CLOCK_INSTANT, text=text,
                               text_sha256=hashlib.sha256(text.encode()).hexdigest(),
                               runtime_digest=digest))
     import time
@@ -257,7 +262,7 @@ def test_public_capture_capabilities_and_fresh_gate(tmp_path):
     assert caps["limits"] == LIMITS
     assert caps["relay_supported"] is True
     assert caps["native_capture_supported"] is False and caps["schedule_exact"] is False
-    value = envelope()
+    value = envelope(schedule(scheduled_at=REAL_CLOCK_INSTANT))
     result = subprocess.run(args, input=wire(value), capture_output=True, timeout=10,
                             env={**os.environ, "LINKEDIN_LOCAL_CHROME": "/does/not/exist"})
     assert result.returncode == 0, result.stderr
@@ -336,7 +341,7 @@ def test_public_refusal_does_not_wait_for_acknowledgment_eof(tmp_path):
         [sys.executable, str(SCRIPTS / "post_linkedin.py"), "--protocol", PROTOCOL],
         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     try:
-        proc.stdin.write(wire(envelope()))
+        proc.stdin.write(wire(envelope(schedule(scheduled_at=REAL_CLOCK_INSTANT))))
         proc.stdin.flush()
         import select
         assert select.select([proc.stdout], [], [], 2)[0], "public refusal blocked on acknowledgment EOF"
