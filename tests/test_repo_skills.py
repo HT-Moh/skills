@@ -82,5 +82,7 @@ def test_model_invoked_skill_has_balanced_trigger_evals(skill):
     if frontmatter(skill).get("disable-model-invocation") == "true":
         return
     queries = json.loads((skill.parent / "evals" / "trigger_evals.json").read_text(encoding="utf-8"))
+    assert isinstance(queries, list), "a flat list of {query, should_trigger}, as run_eval.py reads it"
+    assert all(str(q.get("query", "")).strip() for q in queries), "every case needs a query"
     positives = sum(1 for q in queries if q["should_trigger"])
     assert len(queries) == 20 and positives == 10, (len(queries), positives)
