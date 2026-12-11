@@ -94,6 +94,8 @@ function fixture(events = {}) {
     deepCenter:async () => ({x:1,y:1}),
     clickFirst:async () => { await fire('fill'); return true; },
     clickDeep:async spec => {
+      // Since 7e11fc6 typeInto focuses the date and time fields with the checked click too.
+      if (spec.tag === 'INPUT') return true;
       clicks.push(spec.textExact);
       assert.equal(spec.textExact, 'Confirm', 'exact preview must never click final Schedule');
       await fire('confirm');
