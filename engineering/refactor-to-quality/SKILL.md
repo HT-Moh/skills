@@ -104,7 +104,8 @@ the list; it's done when the charter is clean.
 
 - Run the **full** gate set one final time: tests, lint, type check, formatter, and any
   performance/complexity check the project has. Everything green.
-- Walk **every** line of `references/rules-charter.md`. Each is `pass` or `waived (reason)`.
+- Walk **every** rule line of `references/rules-charter.md`; skip its frontmatter (the `paths`
+  block only tells Claude Code when to load the file). Each rule is `pass` or `waived (reason)`.
   A single unaddressed violation → back to Phase 3. "Mostly clean" is not done.
 - Confirm no behavior drift: same test suite, same results as the Phase-1 baseline (plus the new
   characterization tests).

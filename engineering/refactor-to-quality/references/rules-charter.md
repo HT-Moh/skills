@@ -1,3 +1,7 @@
+---
+paths:
+  - "**/*.{py,ts,tsx,js,jsx,go,sql,sh}"
+---
 # Development rules
 
 Apply to every project. A project's own `CLAUDE.md` overrides a rule when it sets a stricter or

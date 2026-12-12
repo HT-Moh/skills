@@ -60,6 +60,13 @@ def test_refactor_to_quality_fetches_examples_on_demand():
     assert "references/examples.md" in (skill / "SKILL.md").read_text()
 
 
+def test_rules_charter_loads_only_for_code_files():
+    skill = ROOT / "engineering" / "refactor-to-quality"
+    charter = skill / "references" / "rules-charter.md"
+    assert charter.read_text(encoding="utf-8").startswith("---\npaths:\n")
+    assert "skip its frontmatter" in (skill / "SKILL.md").read_text()
+
+
 def test_marketplace_lists_the_root_plugin():
     plugin = json.loads((ROOT / ".claude-plugin" / "plugin.json").read_text())
     market = json.loads((ROOT / ".claude-plugin" / "marketplace.json").read_text())
