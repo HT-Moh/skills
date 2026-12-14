@@ -84,10 +84,11 @@ checklist for the `refactor-to-quality` skill — where every rule below is reco
 
 ## Cleanliness
 
-- Delete dead code, unused imports, and stale comments.
-- Delete commented-out code. Git remembers it.
-- Write comments only for the non-obvious *why* — a rationale, a gotcha, an external constraint,
-  a "looks wrong but is deliberate". Never restate what the code already says.
+- No inline explanatory comments in code. Put the explanation in the commit message or PR
+  description. Only type-carrying docblocks (e.g. PHPDoc/JSDoc for types) and comments a tool
+  requires (lint pragmas, license headers) stay.
+- Remove what you replace: no dead code, commented-out code, unused imports, compat shims or
+  `_old` copies.
 - Refactor a long file before adding more code to it.
 - Leave every file you touch cleaner than you found it.
 - Keep changes small and reviewable. One concern per commit.

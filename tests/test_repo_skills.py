@@ -67,6 +67,15 @@ def test_rules_charter_loads_only_for_code_files():
     assert "skip its frontmatter" in (skill / "SKILL.md").read_text()
 
 
+def test_rules_charter_bans_explanatory_comments_and_replaced_code():
+    charter = (
+        ROOT / "engineering" / "refactor-to-quality" / "references" / "rules-charter.md"
+    ).read_text(encoding="utf-8")
+    assert "No inline explanatory comments in code." in charter
+    assert "Remove what you replace:" in charter
+    assert "non-obvious *why*" not in charter
+
+
 def test_marketplace_lists_the_root_plugin():
     plugin = json.loads((ROOT / ".claude-plugin" / "plugin.json").read_text())
     market = json.loads((ROOT / ".claude-plugin" / "marketplace.json").read_text())
