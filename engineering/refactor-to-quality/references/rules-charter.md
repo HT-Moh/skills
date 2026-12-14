@@ -97,6 +97,7 @@ checklist for the `refactor-to-quality` skill — where every rule below is reco
   requires (lint pragmas, license headers) stay.
 - Remove what you replace: no dead code, commented-out code, unused imports, compat shims or
   `_old` copies.
+- No new files beyond what the change needs (no READMEs, notes or helper scripts unless asked).
 - Refactor a long file before adding more code to it.
 - Leave every file you touch cleaner than you found it.
 - Keep changes small and reviewable. One concern per commit.
