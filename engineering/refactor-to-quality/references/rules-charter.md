@@ -76,7 +76,15 @@ checklist for the `refactor-to-quality` skill — where every rule below is reco
 
 ## Tests
 
-- Test core logic, error paths, and edge cases.
+- Test behaviour, not lines. Per change: at most a few tests on the main path plus the one edge
+  case that would really hurt (auth, money, data loss, a bug being fixed).
+- Don't test framework behaviour, config, constants, getters, log lines, or every error branch
+  separately.
+- Prefer extending an existing test over adding a new file. Don't write tests for code that isn't
+  wired in yet.
+- If a change makes the test suite noticeably slower or the test diff larger than the code diff,
+  stop and justify it to me first.
+- Run only the tests for what you touched, not the full suite, unless I ask or CI requires it.
 - Write a regression test for every bug you fix.
 - Keep tests fast, independent, repeatable, and readable.
 - Assert one concept per test.
@@ -84,10 +92,12 @@ checklist for the `refactor-to-quality` skill — where every rule below is reco
 
 ## Cleanliness
 
-- Delete dead code, unused imports, and stale comments.
-- Delete commented-out code. Git remembers it.
-- Write comments only for the non-obvious *why* — a rationale, a gotcha, an external constraint,
-  a "looks wrong but is deliberate". Never restate what the code already says.
+- No inline explanatory comments in code. Put the explanation in the commit message or PR
+  description. Only type-carrying docblocks (e.g. PHPDoc/JSDoc for types) and comments a tool
+  requires (lint pragmas, license headers) stay.
+- Remove what you replace: no dead code, commented-out code, unused imports, compat shims or
+  `_old` copies.
+- No new files beyond what the change needs (no READMEs, notes or helper scripts unless asked).
 - Refactor a long file before adding more code to it.
 - Leave every file you touch cleaner than you found it.
 - Keep changes small and reviewable. One concern per commit.
