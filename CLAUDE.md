@@ -2,9 +2,15 @@
 
 Skills live in bucket folders under the repo root:
 
-- `productivity/` — daily non-code workflow tools (essentialism, stop-slop)
+- `engineering/` — codebase audit, refactoring, and planning tools (create-implementation-plan,
+  create-specification, dead-code-sweep, refactor-to-quality, update-implementation-plan)
 - `marketing/` — landing-page, positioning, and growth audits (viral-audit)
+- `productivity/` — daily non-code workflow tools (browserless, essentialism, firecrawl,
+  google-power-search, retrospective, stop-slop)
+- `research/` — customer research and idea validation (validate-startup-ideas)
 - `social/` — posting & scheduling to social networks (linkedin-post)
+
+The repo ships 14 skills, the same set `.claude-plugin/plugin.json` lists.
 
 Add a bucket folder when a new skill doesn't fit an existing one. Keep bucket names to a
 single lowercase word.
@@ -46,9 +52,10 @@ Every skill is **model-invoked** (no `disable-model-invocation`) or **user-invok
   one-line human summary; strip trigger lists. Zero context load. Nothing but the human
   can reach it — so no other skill can fire it.
 
-All three current skills are model-invoked. If user-invoked skills multiply past what you
-can remember, add a **router** skill (user-invoked, names the others and when to reach for
-each). Not needed while every skill is model-invoked.
+Of the 14 current skills, 11 are model-invoked and 3 are user-invoked
+(create-implementation-plan, create-specification, update-implementation-plan). If
+user-invoked skills multiply past what you can remember, add a **router** skill
+(user-invoked, names the others and when to reach for each). Not needed at three.
 
 ## Writing skills well
 
