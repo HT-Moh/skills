@@ -5,6 +5,7 @@
 const { sleep, outcome } = require('./ws_page');
 
 const SCHEDULE_WAIT_MS = 15000;
+const MENU_WAIT_MS = 5000;
 const SUBMIT_WAIT_MS = 20000;
 // LinkedIn uploads the media only after Post or Schedule is clicked. A failed upload shows
 // a toast ("We encountered a problem uploading your image. Return to draft.") and keeps
@@ -20,6 +21,10 @@ const SUBMIT_ERROR = /problem uploading|return to draft|something went wrong|cou
 // would leave the composer.
 const OPEN_SCHEDULE = [{ tag: 'A', ariaRe: '^scheduled( \\(\\d+\\))?$', inComposer: true },
                        { tag: 'BUTTON', ariaRe: 'schedule post', inComposer: true }];
+// LinkedIn's Dec 2026 composer has no clock: "Post options" opens a menu, drawn outside the
+// composer, that holds "Schedule this post" beside "Scheduled posts" (the queue).
+const POST_OPTIONS = { tag: 'BUTTON', ariaRe: '^post options$', inComposer: true };
+const SCHEDULE_ITEM = { tag: 'A', role: 'menuitem', textExact: 'Schedule this post' };
 const DATE_INPUT = { tag: 'INPUT', phRe: '^mm/dd/yyyy$' };
 const TIME_INPUT = { tag: 'INPUT', valRe: '^\\d{1,2}:\\d{2}\\s?[AP]M$' };
 
@@ -80,12 +85,19 @@ async function schedulePost(s) {
   return outcome(true, 'scheduled', { dateStr, timeStr, postingAt });
 }
 
+async function openSchedule(s) {
+  if (await s.clickFirst(OPEN_SCHEDULE)) return true;
+  if (!await s.clickDeep(POST_OPTIONS)) return false;
+  for (let waited = 0; waited < MENU_WAIT_MS && !await s.deepCenter(SCHEDULE_ITEM); waited += 500) await sleep(500);
+  return s.clickDeep(SCHEDULE_ITEM);
+}
+
 // Open the schedule dialog, type the date and time, and check LinkedIn's "Posting at" echo.
 // Returns a failed outcome, or an ok one whose extra carries postingAt.
 async function fillSchedule(s) {
   const { dateStr, timeStr, monthLabel } = s.ctx;
   s.at('open-schedule');
-  if (!await s.clickFirst(OPEN_SCHEDULE)) {
+  if (!await openSchedule(s)) {
     await s.snap('no_schedule_button');
     await s.saveControls('no_schedule_button');
     return outcome(false, 'open-schedule');
@@ -154,4 +166,4 @@ async function submitError(page) {
   return null;
 }
 
-module.exports = { publish, clickGuard, OPEN_SCHEDULE };
+module.exports = { publish, clickGuard, openSchedule, OPEN_SCHEDULE };

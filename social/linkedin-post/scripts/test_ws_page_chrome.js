@@ -9,7 +9,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
 const { pageTools } = require('./ws_page');
-const { OPEN_SCHEDULE } = require('./ws_publish');
+const { OPEN_SCHEDULE, openSchedule } = require('./ws_publish');
 
 const CHROME = [process.env.CHROME_PATH, '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser']
   .find((candidate) => candidate && fs.existsSync(candidate));
@@ -51,6 +51,15 @@ const COUNTED_CLOCK = `<div contenteditable="true">post body</div>
      onclick="event.preventDefault()" style="position:absolute;top:500px;left:620px;width:80px;height:40px">
   <svg aria-label="Clock" width="16" height="16"></svg><span>1</span></a>`;
 
+// Regression: the Dec 2026 composer dropped the clock. Its "Post options" button opens a menu in
+// a separate layer; "Scheduled posts" in the same menu opens the queue instead of the dialog.
+const OPTIONS_MENU = `<div contenteditable="true">post body</div>
+  <button id="options" aria-label="Post options" style="position:absolute;top:500px;left:620px;width:80px;height:40px"
+     onclick="this.getRootNode().getElementById('menu').hidden = false">…</button>
+  <div id="menu" role="menu" hidden style="position:absolute;top:420px;left:620px">
+    <a id="schedule" role="menuitem" href="#" onclick="event.preventDefault()">Schedule this post</a><br>
+    <a id="queue" role="menuitem" href="#" onclick="event.preventDefault()">Scheduled posts</a></div>`;
+
 test('clickDeep on Chrome', { skip: !CHROME && 'no Chrome installed' }, async (t) => {
   const puppeteer = require('puppeteer-core');
   const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox'] });
@@ -90,6 +99,12 @@ test('clickDeep on Chrome', { skip: !CHROME && 'no Chrome installed' }, async (t
     const { tools, clicks } = await fixture(browser, COUNTED_CLOCK);
     assert.strictEqual(await tools.clickFirst(OPEN_SCHEDULE), true);
     assert.deepStrictEqual(await clicks(), ['clock']);
+  });
+
+  await t.test('the schedule dialog is opened from the post options menu when there is no clock', async () => {
+    const { tools, clicks } = await fixture(browser, OPTIONS_MENU, { neverClick: ['Post'] });
+    assert.strictEqual(await openSchedule(tools), true);
+    assert.deepStrictEqual(await clicks(), ['options', 'schedule']);
   });
 
   await t.test('a visible target is clicked through its label child', async () => {
