@@ -81,6 +81,14 @@ test('an AM echo for a PM request stops before Confirm even with confirmation en
   assert.deepStrictEqual(s.clicked, []);
 });
 
+test('a composer with neither the clock nor the schedule menu item stops at open-schedule', async () => {
+  const s = stubSession({ ...SLOT, confirm: true },
+    { found: (spec) => spec.ariaRe === '^post options$' });
+  const result = await publish(s);
+  assert.deepStrictEqual([result.ok, result.stage], [false, 'open-schedule']);
+  assert.deepStrictEqual(s.clicked, ['^post options$']);
+});
+
 test('a swallowed Confirm click cannot report a successful preview', async () => {
   const s = stubSession({ ...SLOT, confirm: false },
     { found: (spec) => spec.textExact !== 'Schedule' });
